@@ -1,14 +1,14 @@
 "use client";
 
-import React from 'react';
-import { motion, Variants } from 'framer-motion';
-import Link from 'next/link';
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 
 // ==========================================
 // 1. DATA & TYPES
 // ==========================================
 
-type ToolStatus = 'available' | 'coming-soon';
+type ToolStatus = "available" | "coming-soon";
+type ToolCategory = "All" | "Input" | "Display" | "Audio/Video" | "System";
 
 interface ToolCatalogItem {
   id: string;
@@ -16,200 +16,474 @@ interface ToolCatalogItem {
   description: string;
   href: string;
   status: ToolStatus;
-  gradient: string;
+  category: Exclude<ToolCategory, "All">;
+  tags: string[];
+  accentBg: string;
+  accentText: string;
+  iconBg: string;
   icon: React.ReactNode;
 }
 
 const CATALOG_ITEMS: ToolCatalogItem[] = [
   {
-    id: 'keyboard-tester',
-    title: 'Ultimate Keyboard Tester',
-    description: 'Test your mechanical switches, N-key rollover, and modifiers with a fully responsive, animated virtual board.',
-    href: '/tools/miscellaneous/keyboardtest',
-    status: 'available',
-    gradient: 'from-cyan-400 to-blue-600',
+    id: "keyboard-tester",
+    title: "Ultimate Keyboard Tester",
+    description:
+      "Test your mechanical switches, N-key rollover, touchpad clicks, and modifiers with a fast virtual board.",
+    href: "/tools/miscellaneous/keyboardtest",
+    status: "available",
+    category: "Input",
+    tags: ["N-Key Rollover", "Touchpad", "Click Audio"],
+    accentBg: "bg-sky-50",
+    accentText: "text-sky-700",
+    iconBg: "from-cyan-500 to-blue-600",
     icon: (
-      <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 4.5h16.5A2.25 2.25 0 0122.5 6.75v10.5a2.25 2.25 0 01-2.25 2.25H3.75A2.25 2.25 0 011.5 17.25V6.75A2.25 2.25 0 013.75 4.5z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M6 9h.008v.008H6V9zm3 0h.008v.008H9V9zm3 0h.008v.008H12V9zm3 0h.008v.008H15V9zm3 0h.008v.008H18V9zm-9 3h.008v.008H9V12zm3 0h.008v.008H12V12zm3 0h.008v.008H15V12zm-3 3h4.5" />
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M3.75 4.5h16.5A2.25 2.25 0 0122.5 6.75v10.5a2.25 2.25 0 01-2.25 2.25H3.75A2.25 2.25 0 011.5 17.25V6.75A2.25 2.25 0 013.75 4.5z"
+        />
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M6 9h.008v.008H6V9zm3 0h.008v.008H9V9zm3 0h.008v.008H12V9zm3 0h.008v.008H15V9zm3 0h.008v.008H18V9zm-9 3h.008v.008H9V12zm3 0h.008v.008H12V12zm3 0h.008v.008H15V12zm-3 3h4.5"
+        />
       </svg>
     ),
   },
   {
-    id: 'mouse-polling',
-    title: 'Mouse Polling Rate',
-    description: 'Analyze your mouse sensor tracking, hertz consistency, and click latency in real-time.',
-    href: '/tools/miscellaneous/mouse-polling',
-    status: 'available',
-    gradient: 'from-purple-400 to-pink-600',
+    id: "mouse-polling",
+    title: "Mouse Polling Rate",
+    description:
+      "Analyze your mouse sensor tracking, hertz consistency, and click latency in real-time.",
+    href: "/tools/miscellaneous/mouse-polling",
+    status: "available",
+    category: "Input",
+    tags: ["Hz Tracker", "Latency", "Sensor"],
+    accentBg: "bg-fuchsia-50",
+    accentText: "text-fuchsia-700",
+    iconBg: "from-purple-500 to-pink-600",
     icon: (
-      <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zm-7.518-.267A8.25 8.25 0 1120.25 10.5M8.288 14.212A5.25 5.25 0 1117.25 10.5" />
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zm-7.518-.267A8.25 8.25 0 1120.25 10.5M8.288 14.212A5.25 5.25 0 1117.25 10.5"
+        />
       </svg>
     ),
   },
   {
-    id: 'monitor-dead-pixel',
-    title: 'Display Analyzer',
-    description: 'Find dead pixels, check backlight bleed, and test color accuracy on your current display.',
-    href: '/tools/miscellaneous/display-analyzer',
-    status: 'available',
-    gradient: 'from-amber-400 to-orange-600',
+    id: "monitor-dead-pixel",
+    title: "Display Analyzer",
+    description:
+      "Find dead pixels, check backlight bleed, and test color accuracy on your current display.",
+    href: "/tools/miscellaneous/display-analyzer",
+    status: "available",
+    category: "Display",
+    tags: ["Dead Pixel", "Backlight", "Color Check"],
+    accentBg: "bg-amber-50",
+    accentText: "text-amber-700",
+    iconBg: "from-amber-500 to-orange-600",
     icon: (
-      <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
+        />
       </svg>
     ),
   },
   {
-    id: 'camera-mic-tester',
-    title: 'Camera & Mic Tester',
-    description: 'Verify webcam resolution, microphone levels, and A/V sync. Switch between inputs and record test clips.',
-    href: '/tools/miscellaneous/camera-mic-test',
-    status: 'available',
-    gradient: 'from-emerald-400 to-teal-600',
+    id: "camera-mic-tester",
+    title: "Camera & Mic Tester",
+    description:
+      "Verify webcam resolution, microphone levels, stereo speakers, and record test clips with instant replay.",
+    href: "/tools/miscellaneous/camera-mic-test",
+    status: "available",
+    category: "Audio/Video",
+    tags: ["Webcam", "Mic Meter", "Replay Clip"],
+    accentBg: "bg-emerald-50",
+    accentText: "text-emerald-700",
+    iconBg: "from-emerald-500 to-teal-600",
     icon: (
-      <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 6.75v9a2.25 2.25 0 002.25 2.25z" />
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 6.75v9a2.25 2.25 0 002.25 2.25z"
+        />
       </svg>
     ),
-  }
+  },
+  {
+    id: "battery-health-checker",
+    title: "Battery Health Checker",
+    description:
+      "Inspect real-time battery level, charging status, estimated runtime, and export a clean PDF diagnostic report.",
+    href: "/tools/miscellaneous/battery-health",
+    status: "available",
+    category: "System",
+    tags: ["Live Telemetry", "Runtime", "PDF Report"],
+    accentBg: "bg-lime-50",
+    accentText: "text-lime-700",
+    iconBg: "from-lime-500 to-green-600",
+    icon: (
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M3.75 7.5A2.25 2.25 0 016 5.25h11.25a2.25 2.25 0 012.25 2.25v9a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25v-9z"
+        />
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M21 10.5v3M12 8.25l-2.25 3.75h2.25l-.75 3.75 3-4.5h-2.25l.75-3z"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: "pc-stress-game",
+    title: "Apex City Drive — PC Stress Lab",
+    description:
+      "Drive a 3D open-world car simulator while stress-testing your GPU, CPU, RAM, and SSD/HDD with a live FPS & lag report.",
+    href: "/tools/miscellaneous/pc-stress-game",
+    status: "available",
+    category: "System",
+    tags: ["3D Benchmark", "GPU/CPU/RAM", "Lag Report"],
+    accentBg: "bg-indigo-50",
+    accentText: "text-indigo-700",
+    iconBg: "from-indigo-500 to-violet-600",
+    icon: (
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.75}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M12 13.5l3.5-3.5M4.93 19.07a10 10 0 1114.14 0M6.75 17.25h10.5"
+        />
+        <circle cx="12" cy="13.5" r="1.5" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
 ];
 
-// ==========================================
-// 2. ANIMATION VARIANTS
-// ==========================================
-
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.15, delayChildren: 0.2 }
-  }
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { 
-    opacity: 1, 
-    y: 0, 
-    transition: { type: 'spring', stiffness: 300, damping: 24 } 
-  }
-};
+const CATEGORIES: ToolCategory[] = ["All", "Input", "Display", "Audio/Video", "System"];
 
 // ==========================================
-// 3. MAIN COMPONENT
+// 2. MAIN COMPONENT
 // ==========================================
 
 export default function MiscellaneousToolsPage() {
+  const [selectedCategory, setSelectedCategory] = useState<ToolCategory>("All");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredTools = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return CATALOG_ITEMS.filter((item) => {
+      const matchesCategory =
+        selectedCategory === "All" || item.category === selectedCategory;
+      const matchesSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.tags.some((t) => t.toLowerCase().includes(q));
+      return matchesCategory && matchesSearch;
+    });
+  }, [selectedCategory, searchQuery]);
+
+  const liveCount = CATALOG_ITEMS.filter((i) => i.status === "available").length;
+
   return (
-    <div className="min-h-screen bg-[#0f172a] text-slate-200 py-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden font-sans">
-      
-      {/* Background Ambient Glows */}
-      <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-cyan-900/20 blur-[150px] rounded-full pointer-events-none -translate-y-1/2" />
-      <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-purple-900/20 blur-[150px] rounded-full pointer-events-none translate-y-1/2" />
-
-      <div className="max-w-7xl mx-auto relative z-10">
-        
-        {/* HERO SECTION */}
-        <motion.div 
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: 'easeOut' }}
-          className="text-center mb-20"
-        >
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.2, duration: 0.5 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800/50 border border-slate-700 text-cyan-400 text-sm font-semibold mb-6 shadow-lg backdrop-blur-md"
-          >
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-            The Arsenal is Expanding
-          </motion.div>
-          
-          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 text-white drop-shadow-lg">
-            Misc <span className="bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent">Tools</span>
-          </h1>
-          
-          <p className="text-lg md:text-xl text-slate-400 max-w-2xl mx-auto font-medium">
-            Your ultimate digital utility belt. We are building powerful, interactive micro-tools to test, analyze, and optimize your setup. <strong className="text-slate-200">More coming soon.</strong>
-          </p>
-        </motion.div>
-
-        {/* CATALOG GRID */}
-        <motion.div 
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
-        >
-          {CATALOG_ITEMS.map((item) => (
-            <motion.div key={item.id} variants={itemVariants} className="h-full">
-              
-              {/* CARD CONTAINER */}
-              <div className={`relative h-full flex flex-col p-8 rounded-3xl border transition-all duration-300 backdrop-blur-xl ${
-                item.status === 'available' 
-                  ? 'bg-slate-800/40 border-slate-700/50 hover:bg-slate-800/60 hover:border-cyan-500/50 hover:shadow-[0_0_40px_-10px_rgba(6,182,212,0.3)] group' 
-                  : 'bg-slate-900/30 border-slate-800/50 opacity-70 grayscale-[0.3]'
-              }`}>
-                
-                {/* Status Badge */}
-                <div className="absolute top-6 right-6">
-                  {item.status === 'available' ? (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                      Live
-                    </span>
-                  ) : (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
-                      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" /></svg>
-                      Locked
-                    </span>
-                  )}
-                </div>
-
-                {/* Icon Wrapper with Gradient */}
-                <div className={`w-16 h-16 rounded-2xl mb-6 flex items-center justify-center bg-gradient-to-br ${item.gradient} shadow-lg text-white`}>
-                  {item.icon}
-                </div>
-
-                <h3 className="text-2xl font-bold text-white mb-3">
-                  {item.title}
-                </h3>
-                
-                <p className="text-slate-400 flex-grow mb-8 line-clamp-3 leading-relaxed">
-                  {item.description}
-                </p>
-
-                {/* Interactive Button */}
-                {item.status === 'available' ? (
-                  <Link href={item.href} className="mt-auto inline-block focus:outline-none">
-                    <motion.div 
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      className="w-full py-3 px-6 rounded-xl bg-cyan-500 text-white font-bold text-center flex items-center justify-center gap-2 group-hover:bg-cyan-400 transition-colors shadow-[0_0_20px_-5px_rgba(6,182,212,0.5)]"
-                    >
-                      Launch Tool
-                      <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                      </svg>
-                    </motion.div>
-                  </Link>
-                ) : (
-                  <div className="mt-auto w-full py-3 px-6 rounded-xl bg-slate-800 text-slate-500 font-semibold text-center cursor-not-allowed flex items-center justify-center gap-2">
-                    In Development
-                    <span className="flex space-x-1">
-                      <span className="w-1 h-1 bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0s' }} />
-                      <span className="w-1 h-1 bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }} />
-                      <span className="w-1 h-1 bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }} />
-                    </span>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
+    <main
+      className="min-h-screen bg-[#F8FAFD] text-[#111827] antialiased relative overflow-hidden selection:bg-[#4F46E5]/15 selection:text-[#312E81]"
+      style={{
+        fontFamily:
+          "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
+    >
+      {/* Subtle M3 Expressive Tonal Ambient Accents */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#4F46E5]/[0.06] blur-3xl" />
+        <div className="absolute right-[-80px] top-[15%] h-80 w-80 rounded-full bg-sky-400/[0.07] blur-3xl" />
+        <div className="absolute bottom-[-100px] left-[35%] h-72 w-72 rounded-full bg-violet-400/[0.06] blur-3xl" />
       </div>
-    </div>
+
+      <div className="relative z-10 mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+        {/* COMPACT HERO HEADER */}
+        <section className="rounded-[28px] border border-slate-200/80 bg-white/85 p-5 shadow-sm backdrop-blur-md sm:p-7">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#4F46E5]/15 bg-[#EEF2FF] px-3 py-1 text-[11px] font-bold text-[#4F46E5]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#4F46E5]" />
+                Hardware &amp; Utility Suite
+              </div>
+
+              <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
+                Misc{" "}
+                <span className="bg-gradient-to-r from-[#4F46E5] via-blue-600 to-cyan-500 bg-clip-text text-transparent">
+                  Tools
+                </span>
+              </h1>
+
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Instant, browser-based diagnostic utilities to test your
+                keyboard, mouse, display, camera, and audio setup—no downloads
+                required.
+              </p>
+            </div>
+
+            {/* Compact Live Counter Pill */}
+            <div className="flex items-center gap-2.5 self-start lg:self-end">
+              <div className="rounded-2xl border border-slate-200/80 bg-[#F1F5FB] px-4 py-2 text-center">
+                <p
+                  className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                  style={{ fontFamily: "'Roboto Mono', monospace" }}
+                >
+                  Live Tools
+                </p>
+                <p className="text-lg font-extrabold text-slate-950">
+                  {liveCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/80 px-4 py-2 text-center">
+                <p
+                  className="text-[10px] font-bold uppercase tracking-wider text-emerald-700"
+                  style={{ fontFamily: "'Roboto Mono', monospace" }}
+                >
+                  Privacy
+                </p>
+                <p className="text-lg font-extrabold text-emerald-700">100%</p>
+              </div>
+            </div>
+          </div>
+
+          {/* FILTER PILLS + SEARCH BAR */}
+          <div className="mt-5 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CATEGORIES.map((category) => {
+                const active = selectedCategory === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+                      active
+                        ? "bg-[#4F46E5] text-white shadow-sm shadow-[#4F46E5]/25"
+                        : "border border-slate-200/90 bg-white/80 text-slate-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] hover:border-[#4F46E5]/30 hover:text-[#4F46E5]"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter tools (e.g. keyboard, mic)..."
+                className="w-full rounded-full border border-slate-200 bg-[#F8FAFD] px-4 py-1.5 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#4F46E5] focus:bg-white focus:ring-4 focus:ring-[#4F46E5]/10"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-700"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* COMPACT CATALOG GRID */}
+        <section className="mt-6">
+          {filteredTools.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4">
+              {filteredTools.map((item) => {
+                const isAvailable = item.status === "available";
+
+                return (
+                  <article
+                    key={item.id}
+                    className={`group relative flex h-full flex-col justify-between rounded-[24px] border p-5 transition-all duration-200 ${
+                      isAvailable
+                        ? "border-slate-200/90 bg-white shadow-sm hover:-translate-y-0.5 hover:border-[#4F46E5]/35 hover:shadow-md"
+                        : "border-slate-200/60 bg-slate-50/80 opacity-75"
+                    }`}
+                  >
+                    <div>
+                      {/* Top Row: Icon + Status Badge */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div
+                          className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${item.iconBg} text-white shadow-sm transition-transform duration-200 group-hover:scale-105`}
+                        >
+                          {item.icon}
+                        </div>
+
+                        {isAvailable ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700"
+                            style={{ fontFamily: "'Roboto Mono', monospace" }}
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Live
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                            style={{ fontFamily: "'Roboto Mono', monospace" }}
+                          >
+                            Locked
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Category Label */}
+                      <p
+                        className={`mt-4 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${item.accentBg} ${item.accentText}`}
+                        style={{ fontFamily: "'Roboto Mono', monospace" }}
+                      >
+                        {item.category}
+                      </p>
+
+                      {/* Title & Description */}
+                      <h2 className="mt-2 text-lg font-extrabold tracking-tight text-slate-950 group-hover:text-[#4F46E5] transition-colors">
+                        {item.title}
+                      </h2>
+
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600 line-clamp-3">
+                        {item.description}
+                      </p>
+
+                      {/* Feature Chips */}
+                      <div className="mt-3.5 flex flex-wrap gap-1.5">
+                        {item.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-[#F1F5FB] px-2 py-0.5 text-[10px] font-semibold text-slate-600"
+                            style={{ fontFamily: "'Roboto Mono', monospace" }}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Liquid-Glass Pill Action Button */}
+                    <div className="mt-5 pt-3 border-t border-slate-100">
+                      {isAvailable ? (
+                        <Link
+                          href={item.href}
+                          className="flex w-full items-center justify-center gap-2 rounded-full border border-[#4F46E5]/20 bg-[#4F46E5] px-4 py-2.5 text-xs font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_12px_-2px_rgba(79,70,229,0.3)] transition-all hover:bg-[#4338CA] active:scale-[0.98]"
+                        >
+                          <span>Launch Tool</span>
+                          <svg
+                            className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2.2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
+                            />
+                          </svg>
+                        </Link>
+                      ) : (
+                        <div className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-400">
+                          In Development
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-[24px] border border-slate-200/80 bg-white p-8 text-center">
+              <p className="text-sm font-bold text-slate-700">
+                No tools match &ldquo;{searchQuery}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCategory("All");
+                }}
+                className="mt-3 rounded-full border border-slate-200 bg-[#F8FAFD] px-4 py-1.5 text-xs font-bold text-[#4F46E5] hover:bg-[#EEF2FF]"
+              >
+                Reset Filters
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* COMPACT TRUST / INFO FOOTER STRIP */}
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white/70 px-5 py-3.5 text-xs text-slate-500 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-medium">
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Runs 100% locally in your browser
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#4F46E5]" />
+              Zero data uploaded to servers
+            </span>
+          </div>
+          <span
+            className="text-[11px] font-semibold text-slate-400"
+            style={{ fontFamily: "'Roboto Mono', monospace" }}
+          >
+            More hardware utilities coming soon
+          </span>
+        </section>
+      </div>
+    </main>
   );
 }

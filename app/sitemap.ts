@@ -66,6 +66,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/tools/miscellaneous/display-analyzer`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/tools/miscellaneous/mouse-pooling`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/tools/miscellaneous/camera-mic-test`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE_URL}/tools/miscellaneous/battery-health`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${BASE_URL}/tools/miscellaneous/pc-stress-game`, changeFrequency: "weekly", priority: 0.9 },
 
     // Public policy
     { url: `${BASE_URL}/crawling-policy`, changeFrequency: "yearly", priority: 0.3 },

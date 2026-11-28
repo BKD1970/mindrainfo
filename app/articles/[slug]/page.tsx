@@ -1,319 +1,465 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { Metadata } from "next";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
 
-export const dynamic = "force-dynamic";
+type MediaType = "image" | "video" | "";
+
 type ArticleSection = {
-heading: string;
-paragraphs?: string[];
-bullets?: string[];
+  heading?: string;
+  paragraphs?: string[];
+  bullets?: string[];
+  media_url?: string;
+  media_type?: MediaType;
+  media_caption?: string;
 };
 
-type ArticlePageProps = {
-params: Promise<{
-slug: string;
-}>;
+type Article = {
+  id: number;
+  created_at: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  content: string | null;
+  category: string;
+  image_url: string | null;
+  published: boolean;
+  description: string | null;
+  icon: string | null;
+  section: ArticleSection[] | null;
 };
+
+// Revalidate every 60 seconds so newly published edits go live fast
+export const revalidate = 60;
+
+function getSupabasePublic() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  );
+}
+
+function getYouTubeEmbedUrl(url: string) {
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  return match ? `https://www.youtube.com/embed/${match[1]}` : null;
+}
+
+function createAnchorId(heading: string, index: number) {
+  const slug = heading
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-");
+  return slug || `section-${index + 1}`;
+}
+
+function estimateReadTime(article: Article) {
+  const sections = article.section ?? [];
+  const text = [
+    article.title,
+    article.description ?? "",
+    article.excerpt ?? "",
+    ...sections.flatMap((s) => [
+      s.heading ?? "",
+      ...(s.paragraphs ?? []),
+      ...(s.bullets ?? []),
+    ]),
+  ]
+    .join(" ")
+    .trim();
+
+  const words = text ? text.split(/\s+/).length : 0;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+function formatDate(dateString: string) {
+  return new Date(dateString).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+async function getArticle(slug: string): Promise<Article | null> {
+  const supabase = getSupabasePublic();
+  const { data, error } = await supabase
+    .from("articles")
+    .select("*")
+    .eq("slug", slug)
+    .eq("published", true)
+    .single();
+
+  if (error || !data) return null;
+  return data as Article;
+}
+
+async function getRelatedArticles(category: string, currentId: number) {
+  const supabase = getSupabasePublic();
+  const { data } = await supabase
+    .from("articles")
+    .select("id, title, slug, category, image_url, icon, excerpt, created_at")
+    .eq("published", true)
+    .neq("id", currentId)
+    .order("created_at", { ascending: false })
+    .limit(3);
+
+  return (data ?? []) as Pick<
+    Article,
+    "id" | "title" | "slug" | "category" | "image_url" | "icon" | "excerpt" | "created_at"
+  >[];
+}
+
+/* =====================================================
+   DYNAMIC SEO METADATA
+====================================================== */
 
 export async function generateMetadata({
-params,
-}: ArticlePageProps): Promise<Metadata> {
-const { slug } = await params;
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const article = await getArticle(slug);
 
-const { data: article } = await supabase
-.from("articles")
-.select("title, description")
-.eq("slug", slug)
-.eq("published", true)
-.single();
+  if (!article) {
+    return {
+      title: "Article Not Found | MindraInfo",
+    };
+  }
 
-if (!article) {
-return {
-title: "Article Not Found",
-description: "The requested article could not be found on MindraInfo.",
-};
+  const description =
+    article.excerpt ||
+    article.description ||
+    `Read ${article.title} on MindraInfo.`;
+
+  return {
+    title: `${article.title} | MindraInfo`,
+    description,
+    openGraph: {
+      title: article.title,
+      description,
+      type: "article",
+      publishedTime: article.created_at,
+      images: article.image_url ? [{ url: article.image_url }] : [],
+    },
+    twitter: {
+      card: article.image_url ? "summary_large_image" : "summary",
+      title: article.title,
+      description,
+      images: article.image_url ? [article.image_url] : [],
+    },
+  };
 }
 
-return {
-title: article.title,
-description: article.description,
-alternates: {
-canonical: `https://mindrainfo.in/articles/${slug}`,
-},
-};
-}
+/* =====================================================
+   PAGE COMPONENT
+====================================================== */
 
-export async function generateStaticParams() {
-const { data } = await supabase
-.from("articles")
-.select("slug")
-.eq("published", true);
+export default async function PublicArticlePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const article = await getArticle(slug);
 
-return (
-data?.map((article) => ({
-slug: article.slug,
-})) ?? []
-);
-}
+  if (!article) {
+    notFound();
+  }
 
-export default async function ArticlePage({
-params,
-}: ArticlePageProps) {
-const { slug } = await params;
+  const sections = Array.isArray(article.section) ? article.section : [];
+  const readTime = estimateReadTime(article);
+  const relatedArticles = await getRelatedArticles(
+    article.category,
+    article.id
+  );
 
-const { data: article, error } = await supabase
-.from("articles")
-.select("*")
-.eq("slug", slug)
-.eq("published", true)
-.single();
+  const tocItems = sections
+    .map((sec, idx) => ({
+      heading: sec.heading?.trim() || "",
+      id: createAnchorId(sec.heading || "", idx),
+    }))
+    .filter((item) => item.heading.length > 0);
 
-if (error || !article) {
-notFound();
-}
+  // Structured Data for Google Rich Results
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: article.title,
+    description: article.excerpt || article.description || "",
+    image: article.image_url ? [article.image_url] : [],
+    datePublished: article.created_at,
+    publisher: {
+      "@type": "Organization",
+      name: "MindraInfo",
+    },
+  };
 
-const sections = (article.section as ArticleSection[]) ?? [];
-
-const articleUrl = `https://mindrainfo.in/articles/${article.slug}`;
-
-const structuredData = {
-"@context": "https://schema.org",
-"@type": "Article",
-"@id": `${articleUrl}#article`,
-headline: article.title,
-description: article.description,
-url: articleUrl,
-datePublished: article.created_at,
-articleSection: article.category || "MindraInfo",
-publisher: {
-"@type": "Organization",
-name: "MindraInfo",
-url: "https://mindrainfo.in",
-},
-mainEntityOfPage: {
-"@type": "WebPage",
-"@id": articleUrl,
-},
-};
-
-return ( <main className="min-h-screen bg-[#050816] text-white">
-
-```
-  {/* Article Schema.org structured data */}
-  <script
-    type="application/ld+json"
-    dangerouslySetInnerHTML={{
-      __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
-    }}
-  />
-
-  {/* HEADER */}
-
-  <header className="sticky top-0 z-50 border-b border-white/10 bg-[#050816]/80 backdrop-blur-xl">
-
-    <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-
-      <Link
-        href="/"
-        className="text-2xl font-black tracking-tight"
-      >
-        <span className="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-500 bg-clip-text text-transparent">
-          Mindra
-        </span>
-
-        <span className="text-white">
-          Info
-        </span>
-      </Link>
-
-      <Link
-        href="/articles"
-        className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
-      >
-        ← All Articles
-      </Link>
-
-    </div>
-
-  </header>
-
-  {/* HERO */}
-
-  <section className="relative overflow-hidden">
-
-    <div className="pointer-events-none absolute -left-40 -top-40 h-[500px] w-[500px] rounded-full bg-cyan-500/10 blur-3xl" />
-
-    <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-purple-500/10 blur-3xl" />
-
-    <div className="relative mx-auto max-w-4xl px-6 py-20 md:py-28">
-
-      <p className="text-sm font-bold uppercase tracking-[0.25em] text-cyan-400">
-        {article.category}
-      </p>
-
-      <h1 className="mt-5 text-4xl font-black leading-tight tracking-tight md:text-6xl">
-        {article.title}
-      </h1>
-
-      <p className="mt-6 text-lg leading-8 text-white/55 md:text-xl">
-        {article.description}
-      </p>
-
-      <div className="mt-8 flex flex-wrap items-center gap-4 text-sm text-white/40">
-
-        <span>{article.icon}</span>
-
-        <span>•</span>
-
-        <span>{article.category}</span>
-
-        <span>•</span>
-
-        <span>
-          {new Date(article.created_at).toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-        </span>
-
-      </div>
-
-    </div>
-
-  </section>
-
-  {/* ARTICLE CONTENT */}
-
-  <article className="mx-auto max-w-4xl px-6 pb-24">
-
-    <div className="rounded-3xl border border-cyan-400/10 bg-cyan-400/[0.04] p-7 md:p-10">
-
-      <p className="text-lg leading-8 text-white/70">
-        {article.description}
-      </p>
-
-    </div>
-
-    <div className="mt-12 space-y-14">
-
-  {sections.map((section, sectionIndex) => (
-
-    <section
-      key={`section-${sectionIndex}`}
+  return (
+    <main
+      className="min-h-screen bg-[#F8FAFD] text-[#111827] antialiased selection:bg-[#4F46E5]/15 selection:text-[#312E81]"
+      style={{
+        fontFamily:
+          "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
 
-      <h2 className="text-3xl font-black md:text-4xl">
-        {section.heading}
-      </h2>
-
-      {section.paragraphs?.map((paragraph, paragraphIndex) => (
-
-        <p
-          key={`section-${sectionIndex}-paragraph-${paragraphIndex}`}
-          className="mt-5 text-lg leading-8 text-white/60"
-        >
-          {paragraph}
-        </p>
-
-      ))}
-
-      {section.bullets && section.bullets.length > 0 && (
-
-        <div className="mt-6 space-y-3">
-
-          {section.bullets.map((bullet, bulletIndex) => (
-
-            <div
-              key={`section-${sectionIndex}-bullet-${bulletIndex}`}
-              className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-white/75 transition hover:border-cyan-400/20 hover:bg-white/[0.06]"
-            >
-
-              <span className="mr-3 text-cyan-400">
-                ✦
-              </span>
-
-              {bullet}
-
-            </div>
-
-          ))}
-
-        </div>
-
-      )}
-
-    </section>
-
-  ))}
-
-</div>
-
-    {/* CTA */}
-
-    <section className="mt-16">
-
-      <div className="rounded-[2rem] border border-cyan-400/10 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-purple-500/10 p-8 text-center md:p-12">
-
-        <p className="text-sm font-bold uppercase tracking-[0.25em] text-cyan-400">
-          Continue Learning
-        </p>
-
-        <h2 className="mt-4 text-3xl font-black">
-          Explore more on MindraInfo
-        </h2>
-
-        <p className="mx-auto mt-4 max-w-2xl leading-7 text-white/50">
-          Discover more articles, guides, tools and practical resources.
-        </p>
-
-        <div className="mt-7 flex flex-wrap justify-center gap-4">
-
+      {/* TOP NAVIGATION BAR */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-[#F8FAFD]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             href="/articles"
-            className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-7 py-3.5 font-bold transition hover:-translate-y-1"
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/80 px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition hover:border-[#4F46E5]/40 hover:text-[#4F46E5]"
           >
-            More Articles →
+            ← All Articles
           </Link>
 
-          <Link
-            href="/"
-            className="rounded-xl border border-white/10 bg-white/5 px-7 py-3.5 font-semibold transition hover:bg-white/10"
+          <span
+            className="rounded-full bg-[#EEF2FF] px-3 py-1 text-[11px] font-bold text-[#4F46E5]"
+            style={{ fontFamily: "'Roboto Mono', monospace" }}
           >
-            Back Home
-          </Link>
+            {article.category}
+          </span>
+        </div>
+      </header>
 
+      {/* ARTICLE CONTAINER */}
+      <article className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
+        {/* HERO HEADER */}
+        <header className="rounded-[28px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F1F5FB] text-base">
+              {article.icon || "📚"}
+            </span>
+            <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#4F46E5]">
+              {article.category}
+            </span>
+            <span
+              className="text-[11px] font-medium text-slate-500"
+              style={{ fontFamily: "'Roboto Mono', monospace" }}
+            >
+              {formatDate(article.created_at)} · {readTime} min read
+            </span>
+          </div>
+
+          <h1 className="mt-4 text-2xl font-extrabold leading-tight tracking-tight text-slate-950 sm:text-4xl">
+            {article.title}
+          </h1>
+
+          {article.description && (
+            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+              {article.description}
+            </p>
+          )}
+
+          {/* FEATURED COVER PHOTO */}
+          {article.image_url && (
+            <figure className="mt-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-[#F1F5FB]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={article.image_url}
+                alt={article.title}
+                className="max-h-[460px] w-full object-cover"
+              />
+            </figure>
+          )}
+        </header>
+
+        {/* TABLE OF CONTENTS (JUMP LINKS) */}
+        {tocItems.length >= 2 && (
+          <nav
+            aria-label="Table of contents"
+            className="mt-5 rounded-[24px] border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5"
+          >
+            <p
+              className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#4F46E5]"
+              style={{ fontFamily: "'Roboto Mono', monospace" }}
+            >
+              In This Article
+            </p>
+            <ol className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+              {tocItems.map((item, idx) => (
+                <li key={item.id}>
+                  <a
+                    href={`#${item.id}`}
+                    className="group flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F1F5FB] hover:text-[#4F46E5] sm:text-sm"
+                  >
+                    <span
+                      className="text-[11px] font-bold text-slate-400 group-hover:text-[#4F46E5]"
+                      style={{ fontFamily: "'Roboto Mono', monospace" }}
+                    >
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="line-clamp-1">{item.heading}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+
+        {/* ARTICLE BODY SECTIONS */}
+        <div className="mt-6 space-y-5">
+          {sections.map((section, index) => {
+            const anchorId = createAnchorId(section.heading || "", index);
+            const mediaUrl = section.media_url?.trim() || "";
+            const ytEmbed = mediaUrl ? getYouTubeEmbedUrl(mediaUrl) : null;
+            const isVideo =
+              section.media_type === "video" ||
+              Boolean(mediaUrl.match(/\.(mp4|webm|ogg)(\?|$)/i));
+
+            return (
+              <section
+                key={index}
+                id={anchorId}
+                className="scroll-mt-20 rounded-[28px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7"
+              >
+                {section.heading && (
+                  <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
+                    {section.heading}
+                  </h2>
+                )}
+
+                {/* SECTION PHOTO / VIDEO / YOUTUBE */}
+                {mediaUrl && (
+                  <figure className="mt-4 overflow-hidden rounded-2xl border border-slate-200/90 bg-[#F8FAFD]">
+                    {ytEmbed ? (
+                      <div className="aspect-video w-full bg-black">
+                        <iframe
+                          src={ytEmbed}
+                          title={
+                            section.media_caption ||
+                            section.heading ||
+                            `Video ${index + 1}`
+                          }
+                          className="h-full w-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      </div>
+                    ) : isVideo ? (
+                      <video
+                        src={mediaUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="max-h-[480px] w-full bg-black"
+                      />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={mediaUrl}
+                        alt={
+                          section.media_caption ||
+                          section.heading ||
+                          article.title
+                        }
+                        loading="lazy"
+                        className="max-h-[500px] w-full object-cover"
+                      />
+                    )}
+
+                    {section.media_caption && (
+                      <figcaption className="border-t border-slate-200/70 bg-[#F8FAFD] px-4 py-2.5 text-xs font-medium text-slate-500">
+                        {section.media_caption}
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
+
+                {/* PARAGRAPHS */}
+                {section.paragraphs && section.paragraphs.length > 0 && (
+                  <div className="mt-4 space-y-3.5 text-[15px] leading-7 text-slate-700 sm:text-base sm:leading-8">
+                    {section.paragraphs.map((paragraph, pIdx) => (
+                      <p key={pIdx}>{paragraph}</p>
+                    ))}
+                  </div>
+                )}
+
+                {/* KEY TAKEAWAYS / BULLETS */}
+                {section.bullets && section.bullets.length > 0 && (
+                  <ul className="mt-5 space-y-2.5 rounded-2xl bg-[#F8FAFD] p-4 sm:p-5">
+                    {section.bullets.map((bullet, bIdx) => (
+                      <li
+                        key={bIdx}
+                        className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700 sm:text-[15px]"
+                      >
+                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#4F46E5]" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </div>
 
-      </div>
+        {/* RELATED ARTICLES (BOOSTS PAGEVIEWS & AD IMPRESSIONS) */}
+        {relatedArticles.length > 0 && (
+          <section className="mt-10 border-t border-slate-200/80 pt-8">
+            <div className="flex items-center justify-between">
+              <div>
+                <p
+                  className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#4F46E5]"
+                  style={{ fontFamily: "'Roboto Mono', monospace" }}
+                >
+                  Keep Reading
+                </p>
+                <h2 className="mt-0.5 text-xl font-extrabold text-slate-950">
+                  More on MindraInfo
+                </h2>
+              </div>
+              <Link
+                href="/articles"
+                className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-bold text-slate-700 transition hover:border-[#4F46E5]/40 hover:text-[#4F46E5]"
+              >
+                Explore All →
+              </Link>
+            </div>
 
-    </section>
-
-  </article>
-
-  {/* FOOTER */}
-
-  <footer className="border-t border-white/10">
-
-    <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm text-white/40 md:flex-row">
-
-      <p>
-        © 2026 MindraInfo. All rights reserved.
-      </p>
-
-      <Link
-        href="/articles"
-        className="font-semibold text-cyan-400 hover:text-cyan-300"
-      >
-        More Articles →
-      </Link>
-
-    </div>
-
-  </footer>
-
-</main>
-
-);
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {relatedArticles.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/articles/${item.slug}`}
+                  className="group flex flex-col overflow-hidden rounded-[22px] border border-slate-200/90 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-[#4F46E5]/30 hover:shadow-md"
+                >
+                  {item.image_url ? (
+                    <div className="h-32 w-full overflow-hidden bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.image_url}
+                        alt={item.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex h-20 items-center justify-center bg-[#F1F5FB] text-2xl">
+                      {item.icon || "📚"}
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-col p-4">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4F46E5]">
+                      {item.category}
+                    </span>
+                    <h3 className="mt-1 line-clamp-2 text-sm font-extrabold leading-snug text-slate-900 group-hover:text-[#4F46E5]">
+                      {item.title}
+                    </h3>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </article>
+    </main>
+  );
 }

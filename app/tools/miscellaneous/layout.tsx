@@ -13,6 +13,16 @@ export const metadata: Metadata = {
     'webcam and mic tester',
     'gaming setup test',
     'hardware debugging tools',
+    'batteryhealthcheck',
+    'onlinefreetools',
+    'systemchecktool',
+    'mindrainfo tools',
+    'daily use windows tools',
+    'pcstressgame',
+    'online cpu stress game',
+    'mindrainfo pc stress check',
+    'pc stress check',
+    'free pc stress check game'
   ],
   openGraph: {
     title: 'Ultimate Hardware Testing Tools Collection',

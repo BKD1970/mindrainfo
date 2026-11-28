@@ -1,251 +1,472 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect, useCallback, useRef, memo } from "react";
 
 // ==========================================
 // 1. TYPES & INTERFACES
 // ==========================================
 
-export type OSLayout = 'windows' | 'mac';
-export type Theme = 'dark' | 'light';
+export type OSLayout = "windows" | "mac";
+export type Theme = "dark" | "light";
 
 export interface KeyConfig {
-  code: string;           // Maps directly to KeyboardEvent.code
-  label: string;          // Default/Windows label
-  macLabel?: string;      // Label when Mac layout is toggled
-  widthClass?: string;    // Tailwind width class (e.g., 'w-24')
-  heightClass?: string;   // Tailwind height class (for tall numpad keys)
+  code: string;
+  label: string;
+  macLabel?: string;
+  widthClass?: string;
+  gridClass?: string;
+}
+
+interface KeyEventInfo {
+  code: string;
+  key: string;
+  label: string;
 }
 
 // ==========================================
 // 2. KEYBOARD LAYOUT DEFINITIONS
 // ==========================================
 
-// MAIN 60% BLOCK + FUNCTION ROW
 const MAIN_LAYOUT: KeyConfig[][] = [
   [
-    { code: 'Escape', label: 'Esc' },
-    { code: 'F1', label: 'F1' }, { code: 'F2', label: 'F2' }, { code: 'F3', label: 'F3' }, { code: 'F4', label: 'F4' },
-    { code: 'F5', label: 'F5' }, { code: 'F6', label: 'F6' }, { code: 'F7', label: 'F7' }, { code: 'F8', label: 'F8' },
-    { code: 'F9', label: 'F9' }, { code: 'F10', label: 'F10' }, { code: 'F11', label: 'F11' }, { code: 'F12', label: 'F12' },
+    { code: "Escape", label: "Esc" },
+    { code: "F1", label: "F1" },
+    { code: "F2", label: "F2" },
+    { code: "F3", label: "F3" },
+    { code: "F4", label: "F4" },
+    { code: "F5", label: "F5" },
+    { code: "F6", label: "F6" },
+    { code: "F7", label: "F7" },
+    { code: "F8", label: "F8" },
+    { code: "F9", label: "F9" },
+    { code: "F10", label: "F10" },
+    { code: "F11", label: "F11" },
+    { code: "F12", label: "F12" },
   ],
   [
-    { code: 'Backquote', label: '` ~' }, { code: 'Digit1', label: '1 !' }, { code: 'Digit2', label: '2 @' },
-    { code: 'Digit3', label: '3 #' }, { code: 'Digit4', label: '4 $' }, { code: 'Digit5', label: '5 %' },
-    { code: 'Digit6', label: '6 ^' }, { code: 'Digit7', label: '7 &' }, { code: 'Digit8', label: '8 *' },
-    { code: 'Digit9', label: '9 (' }, { code: 'Digit0', label: '0 )' }, { code: 'Minus', label: '- _' },
-    { code: 'Equal', label: '= +' }, { code: 'Backspace', label: 'Backspace', widthClass: 'w-28' },
+    { code: "Backquote", label: "` ~" },
+    { code: "Digit1", label: "1 !" },
+    { code: "Digit2", label: "2 @" },
+    { code: "Digit3", label: "3 #" },
+    { code: "Digit4", label: "4 $" },
+    { code: "Digit5", label: "5 %" },
+    { code: "Digit6", label: "6 ^" },
+    { code: "Digit7", label: "7 &" },
+    { code: "Digit8", label: "8 *" },
+    { code: "Digit9", label: "9 (" },
+    { code: "Digit0", label: "0 )" },
+    { code: "Minus", label: "- _" },
+    { code: "Equal", label: "= +" },
+    { code: "Backspace", label: "Backspace", widthClass: "w-28" },
   ],
   [
-    { code: 'Tab', label: 'Tab', widthClass: 'w-20' }, { code: 'KeyQ', label: 'Q' }, { code: 'KeyW', label: 'W' },
-    { code: 'KeyE', label: 'E' }, { code: 'KeyR', label: 'R' }, { code: 'KeyT', label: 'T' },
-    { code: 'KeyY', label: 'Y' }, { code: 'KeyU', label: 'U' }, { code: 'KeyI', label: 'I' },
-    { code: 'KeyO', label: 'O' }, { code: 'KeyP', label: 'P' }, { code: 'BracketLeft', label: '[ {' },
-    { code: 'BracketRight', label: '] }' }, { code: 'Backslash', label: '\\ |', widthClass: 'w-20' },
+    { code: "Tab", label: "Tab", widthClass: "w-20" },
+    { code: "KeyQ", label: "Q" },
+    { code: "KeyW", label: "W" },
+    { code: "KeyE", label: "E" },
+    { code: "KeyR", label: "R" },
+    { code: "KeyT", label: "T" },
+    { code: "KeyY", label: "Y" },
+    { code: "KeyU", label: "U" },
+    { code: "KeyI", label: "I" },
+    { code: "KeyO", label: "O" },
+    { code: "KeyP", label: "P" },
+    { code: "BracketLeft", label: "[ {" },
+    { code: "BracketRight", label: "] }" },
+    { code: "Backslash", label: "\\ |", widthClass: "w-20" },
   ],
   [
-    { code: 'CapsLock', label: 'Caps Lock', widthClass: 'w-24' }, { code: 'KeyA', label: 'A' },
-    { code: 'KeyS', label: 'S' }, { code: 'KeyD', label: 'D' }, { code: 'KeyF', label: 'F' },
-    { code: 'KeyG', label: 'G' }, { code: 'KeyH', label: 'H' }, { code: 'KeyJ', label: 'J' },
-    { code: 'KeyK', label: 'K' }, { code: 'KeyL', label: 'L' }, { code: 'Semicolon', label: '; :' },
-    { code: 'Quote', label: "' \"" }, { code: 'Enter', label: 'Enter', widthClass: 'w-[6.5rem]' },
+    { code: "CapsLock", label: "Caps Lock", widthClass: "w-24" },
+    { code: "KeyA", label: "A" },
+    { code: "KeyS", label: "S" },
+    { code: "KeyD", label: "D" },
+    { code: "KeyF", label: "F" },
+    { code: "KeyG", label: "G" },
+    { code: "KeyH", label: "H" },
+    { code: "KeyJ", label: "J" },
+    { code: "KeyK", label: "K" },
+    { code: "KeyL", label: "L" },
+    { code: "Semicolon", label: "; :" },
+    { code: "Quote", label: "' \"" },
+    { code: "Enter", label: "Enter", widthClass: "w-[6.5rem]" },
   ],
   [
-    { code: 'ShiftLeft', label: 'Shift', widthClass: 'w-32' }, { code: 'KeyZ', label: 'Z' },
-    { code: 'KeyX', label: 'X' }, { code: 'KeyC', label: 'C' }, { code: 'KeyV', label: 'V' },
-    { code: 'KeyB', label: 'B' }, { code: 'KeyN', label: 'N' }, { code: 'KeyM', label: 'M' },
-    { code: 'Comma', label: ', <' }, { code: 'Period', label: '. >' }, { code: 'Slash', label: '/ ?' },
-    { code: 'ShiftRight', label: 'Shift', widthClass: 'w-36' },
+    { code: "ShiftLeft", label: "Shift", widthClass: "w-32" },
+    { code: "KeyZ", label: "Z" },
+    { code: "KeyX", label: "X" },
+    { code: "KeyC", label: "C" },
+    { code: "KeyV", label: "V" },
+    { code: "KeyB", label: "B" },
+    { code: "KeyN", label: "N" },
+    { code: "KeyM", label: "M" },
+    { code: "Comma", label: ", <" },
+    { code: "Period", label: ". >" },
+    { code: "Slash", label: "/ ?" },
+    { code: "ShiftRight", label: "Shift", widthClass: "w-36" },
   ],
   [
-    { code: 'ControlLeft', label: 'Ctrl', macLabel: 'control', widthClass: 'w-16' },
-    { code: 'MetaLeft', label: 'Win', macLabel: 'command', widthClass: 'w-16' },
-    { code: 'AltLeft', label: 'Alt', macLabel: 'option', widthClass: 'w-16' },
-    { code: 'Space', label: '', widthClass: 'w-[22rem]' },
-    { code: 'AltRight', label: 'Alt', macLabel: 'option', widthClass: 'w-16' },
-    { code: 'MetaRight', label: 'Win', macLabel: 'command', widthClass: 'w-16' },
-    { code: 'ContextMenu', label: 'Menu', macLabel: 'fn', widthClass: 'w-16' },
-    { code: 'ControlRight', label: 'Ctrl', macLabel: 'control', widthClass: 'w-16' },
+    { code: "ControlLeft", label: "Ctrl", macLabel: "control", widthClass: "w-16" },
+    { code: "MetaLeft", label: "Win", macLabel: "command", widthClass: "w-16" },
+    { code: "AltLeft", label: "Alt", macLabel: "option", widthClass: "w-16" },
+    { code: "Space", label: "Space", widthClass: "w-[22rem]" },
+    { code: "AltRight", label: "Alt", macLabel: "option", widthClass: "w-16" },
+    { code: "MetaRight", label: "Win", macLabel: "command", widthClass: "w-16" },
+    { code: "ContextMenu", label: "Menu", macLabel: "fn", widthClass: "w-16" },
+    { code: "ControlRight", label: "Ctrl", macLabel: "control", widthClass: "w-16" },
   ],
 ];
 
-// NAVIGATION & SYSTEM CLUSTER
 const NAV_LAYOUT: KeyConfig[][] = [
-  [ { code: 'PrintScreen', label: 'PrtScn' }, { code: 'ScrollLock', label: 'ScrLk' }, { code: 'Pause', label: 'Pause' } ],
-  [ { code: 'Insert', label: 'Ins' }, { code: 'Home', label: 'Home' }, { code: 'PageUp', label: 'PgUp' } ],
-  [ { code: 'Delete', label: 'Del' }, { code: 'End', label: 'End' }, { code: 'PageDown', label: 'PgDn' } ],
-  [ { code: 'Spacer1', label: '', widthClass: 'opacity-0 pointer-events-none' }, { code: 'ArrowUp', label: '↑' }, { code: 'Spacer2', label: '', widthClass: 'opacity-0 pointer-events-none' } ],
-  [ { code: 'ArrowLeft', label: '←' }, { code: 'ArrowDown', label: '↓' }, { code: 'ArrowRight', label: '→' } ],
+  [
+    { code: "PrintScreen", label: "PrtSc" },
+    { code: "ScrollLock", label: "ScrLk" },
+    { code: "Pause", label: "Pause" },
+  ],
+  [
+    { code: "Insert", label: "Ins" },
+    { code: "Home", label: "Home" },
+    { code: "PageUp", label: "PgUp" },
+  ],
+  [
+    { code: "Delete", label: "Del" },
+    { code: "End", label: "End" },
+    { code: "PageDown", label: "PgDn" },
+  ],
+  [
+    { code: "Spacer1", label: "", widthClass: "w-12 opacity-0 pointer-events-none" },
+    { code: "ArrowUp", label: "↑" },
+    { code: "Spacer2", label: "", widthClass: "w-12 opacity-0 pointer-events-none" },
+  ],
+  [
+    { code: "ArrowLeft", label: "←" },
+    { code: "ArrowDown", label: "↓" },
+    { code: "ArrowRight", label: "→" },
+  ],
 ];
 
-// NUMPAD CLUSTER
-const NUMPAD_LAYOUT: KeyConfig[][] = [
-  [ { code: 'NumLock', label: 'NumLk' }, { code: 'NumpadDivide', label: '/' }, { code: 'NumpadMultiply', label: '*' }, { code: 'NumpadSubtract', label: '-' } ],
-  [ { code: 'Numpad7', label: '7' }, { code: 'Numpad8', label: '8' }, { code: 'Numpad9', label: '9' }, { code: 'NumpadAdd', label: '+', heightClass: 'h-[7.5rem] absolute right-0 top-0' } ],
-  [ { code: 'Numpad4', label: '4' }, { code: 'Numpad5', label: '5' }, { code: 'Numpad6', label: '6' } ],
-  [ { code: 'Numpad1', label: '1' }, { code: 'Numpad2', label: '2' }, { code: 'Numpad3', label: '3' }, { code: 'NumpadEnter', label: 'Ent', heightClass: 'h-[7.5rem] absolute right-0 top-0' } ],
-  [ { code: 'Numpad0', label: '0', widthClass: 'w-[7.5rem]' }, { code: 'NumpadDecimal', label: '.' } ]
+const NUMPAD_KEYS: KeyConfig[] = [
+  { code: "NumLock", label: "Num" },
+  { code: "NumpadDivide", label: "/" },
+  { code: "NumpadMultiply", label: "*" },
+  { code: "NumpadSubtract", label: "-" },
+  { code: "Numpad7", label: "7" },
+  { code: "Numpad8", label: "8" },
+  { code: "Numpad9", label: "9" },
+  { code: "NumpadAdd", label: "+", gridClass: "row-span-2 h-full" },
+  { code: "Numpad4", label: "4" },
+  { code: "Numpad5", label: "5" },
+  { code: "Numpad6", label: "6" },
+  { code: "Numpad1", label: "1" },
+  { code: "Numpad2", label: "2" },
+  { code: "Numpad3", label: "3" },
+  { code: "NumpadEnter", label: "Ent", gridClass: "row-span-2 h-full" },
+  { code: "Numpad0", label: "0", gridClass: "col-span-2 w-full" },
+  { code: "NumpadDecimal", label: "." },
 ];
 
-// EXTENDED / MEDIA KEYS (F13-F20, Media, UI, etc.)
-const EXTENDED_KEYS: KeyConfig[] = [
-  { code: 'F13', label: 'F13' }, { code: 'F14', label: 'F14' }, { code: 'F15', label: 'F15' }, { code: 'F16', label: 'F16' },
-  { code: 'F17', label: 'F17' }, { code: 'F18', label: 'F18' }, { code: 'F19', label: 'F19' }, { code: 'F20', label: 'F20' },
-  { code: 'AudioVolumeMute', label: 'Mute' }, { code: 'AudioVolumeDown', label: 'Vol -' }, { code: 'AudioVolumeUp', label: 'Vol +' },
-  { code: 'MediaPlayPause', label: 'Play/Pause' }, { code: 'MediaStop', label: 'Stop' }, { code: 'MediaTrackNext', label: 'Next' }, { code: 'MediaTrackPrevious', label: 'Prev' },
-  { code: 'BrightnessUp', label: 'Bright +' }, { code: 'BrightnessDown', label: 'Bright -' }, { code: 'Sleep', label: 'Sleep' }, { code: 'WakeUp', label: 'Wake' },
-  { code: 'Help', label: 'Help' }, { code: 'Undo', label: 'Undo' }, { code: 'Redo', label: 'Redo' }, { code: 'Copy', label: 'Copy' }, { code: 'Paste', label: 'Paste' },
+const ALL_KEYS: KeyConfig[] = [
+  ...MAIN_LAYOUT.flat(),
+  ...NAV_LAYOUT.flat().filter((k) => !k.code.startsWith("Spacer")),
+  ...NUMPAD_KEYS,
 ];
+
+const KEY_LABEL_MAP = new Map<string, KeyConfig>(
+  ALL_KEYS.map((k) => [k.code, k])
+);
+
+const TOTAL_TESTABLE_KEYS = ALL_KEYS.length;
 
 // ==========================================
-// 3. CUSTOM HOOK: EVENT HANDLING
+// 3. LIGHTWEIGHT MEMOIZED KEY COMPONENT
 // ==========================================
 
-function useKeyboardListener() {
-  const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set());
+interface KeyProps {
+  config: KeyConfig;
+  isPressed: boolean;
+  isTested: boolean;
+  os: OSLayout;
+  theme: Theme;
+}
+
+const Key = memo(function Key({
+  config,
+  isPressed,
+  isTested,
+  os,
+  theme,
+}: KeyProps) {
+  const label = os === "mac" && config.macLabel ? config.macLabel : config.label;
+  const sizeClass = config.gridClass
+    ? config.gridClass
+    : `${config.widthClass || "w-12"} h-12`;
+
+  let stateClass = "";
+
+  if (isPressed) {
+    stateClass =
+      "bg-cyan-500 text-white border-cyan-400 translate-y-[3px] shadow-none ring-2 ring-cyan-400/50";
+  } else if (isTested) {
+    stateClass =
+      theme === "dark"
+        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_3px_0_0_rgba(16,185,129,0.45)]"
+        : "bg-emerald-100 text-emerald-800 border-emerald-400 shadow-[0_3px_0_0_rgba(52,211,153,0.7)]";
+  } else {
+    stateClass =
+      theme === "dark"
+        ? "bg-slate-800 text-slate-300 border-slate-700 shadow-[0_3px_0_0_rgba(15,23,42,1)]"
+        : "bg-white text-slate-700 border-slate-300 shadow-[0_3px_0_0_rgba(203,213,225,1)]";
+  }
+
+  return (
+    <div
+      className={`
+        relative flex items-center justify-center rounded-lg border text-xs font-semibold select-none
+        transition-transform duration-75 will-change-transform
+        ${sizeClass} ${stateClass}
+      `}
+    >
+      <span className="truncate px-1">{label}</span>
+      {isTested && !isPressed && (
+        <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+      )}
+    </div>
+  );
+});
+
+// ==========================================
+// 4. MAIN KEYBOARD & TOUCHPAD TESTER
+// ==========================================
+
+export default function KeyboardTester() {
+  const [osLayout, setOsLayout] = useState<OSLayout>("windows");
+  const [theme, setTheme] = useState<Theme>("dark");
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+
+  // Keyboard state
+  const [pressedKeys, setPressedKeys] = useState<Set<string>>(() => new Set());
+  const [testedKeys, setTestedKeys] = useState<Set<string>>(() => new Set());
+  const [lastKey, setLastKey] = useState<KeyEventInfo | null>(null);
+  const [recentKeys, setRecentKeys] = useState<string[]>([]);
+
+  // Touchpad / Mouse click state
+  const [leftMousePressed, setLeftMousePressed] = useState(false);
+  const [rightMousePressed, setRightMousePressed] = useState(false);
+  const [leftClickCount, setLeftClickCount] = useState(0);
+  const [rightClickCount, setRightClickCount] = useState(0);
+
+  // Reusable Web Audio API context for mechanical switch clicks
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const playMechanicalClick = useCallback(
+    (pitch: "key" | "space" | "mouse" = "key") => {
+      if (!soundEnabled || typeof window === "undefined") return;
+
+      try {
+        if (!audioCtxRef.current) {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext })
+              .webkitAudioContext;
+          if (!AudioCtx) return;
+          audioCtxRef.current = new AudioCtx();
+        }
+
+        const ctx = audioCtxRef.current;
+        if (ctx.state === "suspended") {
+          ctx.resume();
+        }
+
+        const now = ctx.currentTime;
+
+        // 1. Crisp switch click (short high-frequency burst)
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+
+        const startFreq =
+          pitch === "space" ? 190 : pitch === "mouse" ? 520 : 340;
+        const endFreq = pitch === "space" ? 65 : pitch === "mouse" ? 140 : 95;
+
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.028);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.035);
+      } catch {
+        // Ignore audio errors if blocked by browser policy
+      }
+    },
+    [soundEnabled]
+  );
+
+  const getDisplayName = useCallback(
+    (code: string, fallbackKey?: string) => {
+      const cfg = KEY_LABEL_MAP.get(code);
+      if (cfg) {
+        return osLayout === "mac" && cfg.macLabel ? cfg.macLabel : cfg.label;
+      }
+      return fallbackKey || code;
+    },
+    [osLayout]
+  );
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Prevent browser default actions except for F12 (DevTools) and F5 (Refresh)
-      if (e.code !== 'F12' && e.code !== 'F5') {
-        e.preventDefault();
+      e.preventDefault();
+      e.stopPropagation();
+
+      const code = e.code;
+
+      if (!e.repeat) {
+        playMechanicalClick(code === "Space" ? "space" : "key");
+
+        const label = getDisplayName(code, e.key);
+
+        setPressedKeys((prev) => {
+          if (prev.has(code)) return prev;
+          const next = new Set(prev);
+          next.add(code);
+          return next;
+        });
+
+        setTestedKeys((prev) => {
+          if (prev.has(code)) return prev;
+          const next = new Set(prev);
+          next.add(code);
+          return next;
+        });
+
+        setLastKey({ code, key: e.key === " " ? "Space" : e.key, label });
+        setRecentKeys((prev) => [label, ...prev].slice(0, 10));
       }
-      setPressedKeys((prev) => {
-        const newSet = new Set(prev);
-        newSet.add(e.code);
-        return newSet;
-      });
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== 'F12' && e.code !== 'F5') {
-        e.preventDefault();
-      }
+      e.preventDefault();
+      e.stopPropagation();
+
+      const code = e.code;
       setPressedKeys((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(e.code);
-        return newSet;
+        if (!prev.has(code)) return prev;
+        const next = new Set(prev);
+        next.delete(code);
+        return next;
       });
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
+    const handleBlur = () => {
+      setPressedKeys(new Set());
+      setLeftMousePressed(false);
+      setRightMousePressed(false);
+    };
+
+    window.addEventListener("keydown", handleKeyDown, { passive: false });
+    window.addEventListener("keyup", handleKeyUp, { passive: false });
+    window.addEventListener("blur", handleBlur);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
     };
+  }, [getDisplayName, playMechanicalClick]);
+
+  // Touchpad / Mouse Click Handlers
+  const handleMousePadDown = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (e.button === 0) {
+      setLeftMousePressed(true);
+      setLeftClickCount((c) => c + 1);
+      setLastKey({ code: "MouseLeft", key: "Left Click", label: "Left Click" });
+      setRecentKeys((prev) => ["L-Click", ...prev].slice(0, 10));
+      playMechanicalClick("mouse");
+    } else if (e.button === 2) {
+      setRightMousePressed(true);
+      setRightClickCount((c) => c + 1);
+      setLastKey({
+        code: "MouseRight",
+        key: "Right Click",
+        label: "Right Click",
+      });
+      setRecentKeys((prev) => ["R-Click", ...prev].slice(0, 10));
+      playMechanicalClick("mouse");
+    }
+  };
+
+  const handleMousePadUp = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (e.button === 0) setLeftMousePressed(false);
+    if (e.button === 2) setRightMousePressed(false);
+  };
+
+  const handleReset = useCallback(() => {
+    setPressedKeys(new Set());
+    setTestedKeys(new Set());
+    setLastKey(null);
+    setRecentKeys([]);
+    setLeftMousePressed(false);
+    setRightMousePressed(false);
+    setLeftClickCount(0);
+    setRightClickCount(0);
   }, []);
 
-  return pressedKeys;
-}
-
-// ==========================================
-// 4. COMPONENTS
-// ==========================================
-
-const Key = ({
-  config,
-  isPressed,
-  os,
-  theme,
-}: {
-  config: KeyConfig;
-  isPressed: boolean;
-  os: OSLayout;
-  theme: Theme;
-}) => {
-  const label = os === 'mac' && config.macLabel ? config.macLabel : config.label;
-  const baseWidth = config.widthClass || 'w-14';
-  const baseHeight = config.heightClass || 'h-14';
+  const activeKeyList = Array.from(pressedKeys);
+  const testedCount = Array.from(testedKeys).filter((c) =>
+    KEY_LABEL_MAP.has(c)
+  ).length;
 
   return (
-    <motion.div
-      custom={theme}
-      variants={{
-        idle: (currentTheme: Theme) => ({
-          scale: 1,
-          y: 0,
-          backgroundColor: currentTheme === 'dark' ? 'rgba(30, 41, 59, 0.7)' : 'rgba(255, 255, 255, 0.8)',
-          boxShadow: currentTheme === 'dark' 
-            ? '0px 6px 0px rgba(15, 23, 42, 1)' 
-            : '0px 6px 0px rgba(203, 213, 225, 1)',
-          color: currentTheme === 'dark' ? 'rgba(148, 163, 184, 1)' : 'rgba(71, 85, 105, 1)',
-          borderColor: currentTheme === 'dark' ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 1)'
-        }),
-        pressed: {
-          scale: 0.92,
-          y: 4,
-          backgroundColor: '#06b6d4', 
-          boxShadow: [
-            '0px 0px 15px 5px rgba(6, 182, 212, 0.6)', 
-            '0px 0px 25px 10px rgba(168, 85, 247, 0.7)',
-            '0px 0px 15px 5px rgba(236, 72, 153, 0.6)'
-          ],
-          color: '#ffffff',
-          borderColor: 'transparent',
-          transition: { 
-            boxShadow: { repeat: Infinity, repeatType: "reverse", duration: 1 }
-          }
-        },
-      }}
-      initial="idle"
-      animate={isPressed ? 'pressed' : 'idle'}
-      transition={{ duration: 0.15, type: 'spring', stiffness: 400, damping: 25 }}
-      className={`
-        ${baseWidth} ${baseHeight} rounded-lg flex items-center justify-center 
-        backdrop-blur-md border text-sm font-semibold select-none
-      `}
+    <div
+      className={`min-h-screen font-sans overflow-x-hidden transition-colors duration-200 flex flex-col items-center py-8 px-4 ${
+        theme === "dark"
+          ? "bg-[#0f172a] text-slate-200"
+          : "bg-slate-100 text-slate-800"
+      }`}
     >
-      {label}
-    </motion.div>
-  );
-};
-
-export default function KeyboardTester() {
-  const [osLayout, setOsLayout] = useState<OSLayout>('windows');
-  const [theme, setTheme] = useState<Theme>('dark');
-  const pressedKeys = useKeyboardListener();
-
-  const toggleOS = useCallback(() => setOsLayout(p => p === 'windows' ? 'mac' : 'windows'), []);
-  const toggleTheme = useCallback(() => setTheme(p => p === 'dark' ? 'light' : 'dark'), []);
-
-  return (
-    <div className={`min-h-screen font-sans overflow-x-hidden relative transition-colors duration-500 flex flex-col items-center py-12 px-4 ${
-      theme === 'dark' ? 'bg-[#0f172a] text-slate-200' : 'bg-slate-100 text-slate-800'
-    }`}>
-      
-      {/* Ambient Glow */}
-      {theme === 'dark' && (
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-cyan-900/20 blur-[120px] rounded-full pointer-events-none" />
-      )}
-
       {/* Header & Controls */}
-      <div className="mb-10 flex flex-col items-center gap-6 z-10 text-center">
-        <h1 className={`text-4xl font-extrabold tracking-tight ${theme === 'dark' ? 'bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent' : 'text-slate-900'}`}>
-          Ultimate Keyboard Tester
+      <div className="mb-6 flex flex-col items-center gap-4 text-center max-w-4xl w-full">
+        <h1
+          className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${
+            theme === "dark" ? "text-white" : "text-slate-900"
+          }`}
+        >
+          Keyboard &amp; Touchpad Tester
         </h1>
-        <p className={theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}>
-          Press any key to test your switches, N-key rollover, and media keys.
-        </p>
-        
-        {/* Toggle Switches */}
-        <div className="flex flex-wrap items-center justify-center gap-6">
+
+        {/* Controls Row */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
           {/* OS Toggle */}
-          <div className={`flex items-center gap-2 p-1.5 rounded-full border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700/50' : 'bg-white shadow-sm border-slate-200'}`}>
+          <div
+            className={`flex items-center gap-1 p-1 rounded-full border ${
+              theme === "dark"
+                ? "bg-slate-800 border-slate-700"
+                : "bg-white border-slate-200 shadow-sm"
+            }`}
+          >
             <button
-              onClick={() => setOsLayout('windows')}
-              className={`px-5 py-2 rounded-full text-sm font-medium transition-colors ${
-                osLayout === 'windows' ? 'bg-cyan-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              type="button"
+              onClick={() => setOsLayout("windows")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                osLayout === "windows"
+                  ? "bg-cyan-500 text-white"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
               Windows
             </button>
             <button
-              onClick={() => setOsLayout('mac')}
-              className={`px-5 py-2 rounded-full text-sm font-medium transition-colors ${
-                osLayout === 'mac' ? 'bg-purple-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              type="button"
+              onClick={() => setOsLayout("mac")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                osLayout === "mac"
+                  ? "bg-purple-500 text-white"
+                  : "text-slate-400 hover:text-slate-200"
               }`}
             >
               MacBook
@@ -253,38 +474,192 @@ export default function KeyboardTester() {
           </div>
 
           {/* Theme Toggle */}
-          <div className={`flex items-center gap-2 p-1.5 rounded-full border ${theme === 'dark' ? 'bg-slate-800/50 border-slate-700/50' : 'bg-white shadow-sm border-slate-200'}`}>
+          <div
+            className={`flex items-center gap-1 p-1 rounded-full border ${
+              theme === "dark"
+                ? "bg-slate-800 border-slate-700"
+                : "bg-white border-slate-200 shadow-sm"
+            }`}
+          >
             <button
-              onClick={() => setTheme('dark')}
-              className={`px-5 py-2 rounded-full text-sm font-medium transition-colors ${
-                theme === 'dark' ? 'bg-slate-700 text-white shadow-md' : 'text-slate-400 hover:text-slate-900'
+              type="button"
+              onClick={() => setTheme("dark")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                theme === "dark"
+                  ? "bg-slate-700 text-white"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              Dark Mode
+              Dark
             </button>
             <button
-              onClick={() => setTheme('light')}
-              className={`px-5 py-2 rounded-full text-sm font-medium transition-colors ${
-                theme === 'light' ? 'bg-slate-200 text-slate-800 shadow-md' : 'text-slate-400 hover:text-white'
+              type="button"
+              onClick={() => setTheme("light")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                theme === "light"
+                  ? "bg-slate-200 text-slate-900"
+                  : "text-slate-400 hover:text-white"
               }`}
             >
-              Light Mode
+              Light
             </button>
+          </div>
+
+          {/* Mechanical Sound Toggle */}
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((prev) => !prev)}
+            className={`px-4 py-2 rounded-full text-xs font-semibold border transition-colors ${
+              soundEnabled
+                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25"
+                : theme === "dark"
+                ? "bg-slate-800 text-slate-400 border-slate-700 hover:text-white"
+                : "bg-white text-slate-500 border-slate-300 hover:text-slate-900"
+            }`}
+          >
+            {soundEnabled ? "🔊 Sound: ON" : "🔇 Sound: OFF"}
+          </button>
+
+          {/* Reset Test Button */}
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-4 py-2 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500 hover:text-white transition-colors"
+          >
+            Reset Test
+          </button>
+        </div>
+
+        {/* Real-Time Pressed Key Preview Panel */}
+        <div
+          className={`w-full max-w-5xl rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-left ${
+            theme === "dark"
+              ? "bg-slate-900 border-slate-800"
+              : "bg-white border-slate-200 shadow-sm"
+          }`}
+        >
+          {/* Currently Pressed Keys */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              Currently Pressing ({activeKeyList.length})
+            </p>
+            <div className="flex flex-wrap gap-1.5 min-h-[28px] items-center">
+              {activeKeyList.length > 0 ? (
+                activeKeyList.map((code) => (
+                  <span
+                    key={code}
+                    className="px-2.5 py-1 rounded-md bg-cyan-500 text-white text-xs font-bold"
+                  >
+                    {getDisplayName(code)}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Press any key or touchpad button...
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Last Key Details */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              Last Input Detected
+            </p>
+            {lastKey ? (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                  {lastKey.label}
+                </span>
+                <span className="text-slate-400 font-mono">
+                  code:{" "}
+                  <strong
+                    className={
+                      theme === "dark" ? "text-white" : "text-slate-900"
+                    }
+                  >
+                    {lastKey.code}
+                  </strong>
+                </span>
+              </div>
+            ) : (
+              <span className="text-xs text-slate-500">
+                Waiting for input...
+              </span>
+            )}
+          </div>
+
+          {/* Test Progress & Recent History */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Keys Tested
+              </p>
+              <span className="text-xs font-bold text-emerald-400">
+                {testedCount} / {TOTAL_TESTABLE_KEYS}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1 min-h-[24px]">
+              {recentKeys.map((k, idx) => (
+                <span
+                  key={`${k}-${idx}`}
+                  className={`px-2 py-0.5 rounded text-[11px] font-mono ${
+                    theme === "dark"
+                      ? "bg-slate-800 text-slate-300"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {k}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Visual State Legend */}
+        <div className="flex flex-wrap items-center justify-center gap-5 text-xs">
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-3.5 w-3.5 rounded border ${
+                theme === "dark"
+                  ? "bg-slate-800 border-slate-700"
+                  : "bg-white border-slate-300"
+              }`}
+            />
+            <span className="text-slate-400">Not Pressed</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="h-3.5 w-3.5 rounded bg-cyan-500" />
+            <span className="text-slate-400">Pressing Now</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="h-3.5 w-3.5 rounded bg-emerald-500/30 border border-emerald-500" />
+            <span className="text-slate-400">Tested &amp; Working</span>
           </div>
         </div>
       </div>
 
-      {/* Main Full-Size Keyboard Wrapper */}
-      <div className={`flex gap-6 p-6 rounded-2xl shadow-2xl z-10 w-full max-w-7xl mx-auto overflow-x-auto border ${
-        theme === 'dark' ? 'bg-slate-900/60 backdrop-blur-xl border-slate-700' : 'bg-slate-200/50 border-slate-300'
-      }`}>
-        
-        {/* Main 60% Block */}
+      {/* Full-Size Keyboard */}
+      <div
+        className={`flex gap-5 p-5 rounded-2xl shadow-xl w-full max-w-[1280px] mx-auto overflow-x-auto border ${
+          theme === "dark"
+            ? "bg-slate-900 border-slate-800"
+            : "bg-slate-200 border-slate-300"
+        }`}
+      >
+        {/* Main Block */}
         <div className="flex flex-col gap-2 min-w-max">
           {MAIN_LAYOUT.map((row, i) => (
             <div key={`main-${i}`} className="flex gap-2">
               {row.map((keyConfig) => (
-                <Key key={keyConfig.code} config={keyConfig} isPressed={pressedKeys.has(keyConfig.code)} os={osLayout} theme={theme} />
+                <Key
+                  key={keyConfig.code}
+                  config={keyConfig}
+                  isPressed={pressedKeys.has(keyConfig.code)}
+                  isTested={testedKeys.has(keyConfig.code)}
+                  os={osLayout}
+                  theme={theme}
+                />
               ))}
             </div>
           ))}
@@ -293,31 +668,116 @@ export default function KeyboardTester() {
         {/* Navigation Cluster */}
         <div className="flex flex-col gap-2 min-w-max">
           {NAV_LAYOUT.map((row, i) => (
-            <div key={`nav-${i}`} className={`flex gap-2 ${i === 1 || i === 4 ? 'mt-4' : ''}`}>
+            <div
+              key={`nav-${i}`}
+              className={`flex gap-2 ${i === 1 || i === 3 ? "mt-2" : ""}`}
+            >
               {row.map((keyConfig) => (
-                <Key key={keyConfig.code} config={keyConfig} isPressed={pressedKeys.has(keyConfig.code)} os={osLayout} theme={theme} />
+                <Key
+                  key={keyConfig.code}
+                  config={keyConfig}
+                  isPressed={pressedKeys.has(keyConfig.code)}
+                  isTested={testedKeys.has(keyConfig.code)}
+                  os={osLayout}
+                  theme={theme}
+                />
               ))}
             </div>
           ))}
         </div>
 
         {/* Numpad Cluster */}
-        <div className="flex flex-col gap-2 min-w-max relative">
-          {NUMPAD_LAYOUT.map((row, i) => (
-            <div key={`num-${i}`} className="flex gap-2">
-              {row.map((keyConfig) => (
-                <Key key={keyConfig.code} config={keyConfig} isPressed={pressedKeys.has(keyConfig.code)} os={osLayout} theme={theme} />
-              ))}
-            </div>
+        <div className="grid grid-cols-4 gap-2 min-w-max self-end">
+          {NUMPAD_KEYS.map((keyConfig) => (
+            <Key
+              key={keyConfig.code}
+              config={keyConfig}
+              isPressed={pressedKeys.has(keyConfig.code)}
+              isTested={testedKeys.has(keyConfig.code)}
+              os={osLayout}
+              theme={theme}
+            />
           ))}
         </div>
       </div>
 
-      
+      {/* Laptop Touchpad / Mouse Left & Right Click Tester */}
+      <div className="mt-6 w-full max-w-md">
+        <p className="text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+          Touchpad &amp; Mouse Click Test (Left &amp; Right)
+        </p>
 
-      {/* Active Key Counter */}
-      <div className={`mt-12 text-sm z-10 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-        <span className={`font-bold text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{pressedKeys.size}</span> key(s) currently pressed
+        <div
+          className={`grid grid-cols-2 gap-2 p-2 rounded-2xl border shadow-lg ${
+            theme === "dark"
+              ? "bg-slate-900 border-slate-800"
+              : "bg-slate-200 border-slate-300"
+          }`}
+        >
+          {/* Left Click Button */}
+          <button
+            type="button"
+            onMouseDown={handleMousePadDown}
+            onMouseUp={handleMousePadUp}
+            onMouseLeave={() => setLeftMousePressed(false)}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`relative flex flex-col items-center justify-center h-24 rounded-xl border font-semibold select-none transition-transform duration-75 ${
+              leftMousePressed
+                ? "bg-cyan-500 text-white border-cyan-400 translate-y-[3px] shadow-none ring-2 ring-cyan-400/50"
+                : leftClickCount > 0
+                ? theme === "dark"
+                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_3px_0_0_rgba(16,185,129,0.45)]"
+                  : "bg-emerald-100 text-emerald-800 border-emerald-400 shadow-[0_3px_0_0_rgba(52,211,153,0.7)]"
+                : theme === "dark"
+                ? "bg-slate-800 text-slate-300 border-slate-700 shadow-[0_3px_0_0_rgba(15,23,42,1)]"
+                : "bg-white text-slate-700 border-slate-300 shadow-[0_3px_0_0_rgba(203,213,225,1)]"
+            }`}
+          >
+            <span className="text-sm font-bold">Left Click</span>
+            <span className="mt-1 text-[11px] opacity-80">
+              {leftMousePressed
+                ? "Pressing..."
+                : leftClickCount > 0
+                ? `Working (${leftClickCount})`
+                : "Click to test"}
+            </span>
+            {leftClickCount > 0 && !leftMousePressed && (
+              <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-emerald-400" />
+            )}
+          </button>
+
+          {/* Right Click Button */}
+          <button
+            type="button"
+            onMouseDown={handleMousePadDown}
+            onMouseUp={handleMousePadUp}
+            onMouseLeave={() => setRightMousePressed(false)}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`relative flex flex-col items-center justify-center h-24 rounded-xl border font-semibold select-none transition-transform duration-75 ${
+              rightMousePressed
+                ? "bg-cyan-500 text-white border-cyan-400 translate-y-[3px] shadow-none ring-2 ring-cyan-400/50"
+                : rightClickCount > 0
+                ? theme === "dark"
+                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_3px_0_0_rgba(16,185,129,0.45)]"
+                  : "bg-emerald-100 text-emerald-800 border-emerald-400 shadow-[0_3px_0_0_rgba(52,211,153,0.7)]"
+                : theme === "dark"
+                ? "bg-slate-800 text-slate-300 border-slate-700 shadow-[0_3px_0_0_rgba(15,23,42,1)]"
+                : "bg-white text-slate-700 border-slate-300 shadow-[0_3px_0_0_rgba(203,213,225,1)]"
+            }`}
+          >
+            <span className="text-sm font-bold">Right Click</span>
+            <span className="mt-1 text-[11px] opacity-80">
+              {rightMousePressed
+                ? "Pressing..."
+                : rightClickCount > 0
+                ? `Working (${rightClickCount})`
+                : "Right-click to test"}
+            </span>
+            {rightClickCount > 0 && !rightMousePressed && (
+              <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-emerald-400" />
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
